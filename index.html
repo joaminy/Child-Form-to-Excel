@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>아동 정서검사 엑셀 입력</title>
+<meta name="description" content="CDI·SAIC·TAIC 검사지에 표시한 응답을 읽어 채점 엑셀에 넣는 앱. 검사지와 엑셀은 기기 밖으로 나가지 않습니다.">
+<meta name="theme-color" content="#00547a">
+<meta name="app-build" content="2026.11.29 09:47">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="아동검사 엑셀">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+/* VOICE: 임상 실무 도구 — 차분하고 정확하게, 군더더기 없이
+   IDEA: 채점판 — 채점 엑셀의 진청록 머리줄을 그대로 빌린 클립보드
+   PICTURE: 올린 검사지 쪽과 문항별 원본 조각이 곧 화면의 그림
+   COLOUR and TYPE: 흰 종이 + 진청록 #00547A, 초록·주황·빨강은 상태 표시에만 / 기기 기본 한글 글꼴(외부 글꼴 안 씀)
+   LAYOUT: 세 단계가 위에서 아래로, 최대 980px, 600px 아래에서 한 열 */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0c171c);--ink:light-dark(#14212a,#e6eef2);--muted:light-dark(#566873,#9fb3bd);
+  --line:light-dark(#d6dfe4,#28404b);--soft:light-dark(#f3f6f8,#13242c);--teal:#00547a;--teal2:light-dark(#00547a,#4fb3d9);
+  --ok:light-dark(#1d7f46,#5fd08f);--okbg:light-dark(#e7f5ed,#123222);--warn:light-dark(#b9650f,#f2a65a);--warnbg:light-dark(#fdf0e1,#3a2810);
+  --bad:light-dark(#c0262d,#ff7b7f);--badbg:light-dark(#fdeaea,#3d1517);--done:light-dark(#00547a,#6cc4e6);--donebg:light-dark(#e3f0f6,#10303d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+.top{background:var(--teal);color:#fff;padding:clamp(22px,4vw,40px) max(5vw,16px) clamp(20px,3vw,32px)}
+.top-in{max-width:980px;margin:0 auto;display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.top h1{margin:0;font-size:clamp(28px,4.4vw,40px);line-height:1.08;font-weight:700;text-wrap:balance}
+.top p{margin:8px 0 0;max-width:62ch;color:#d7ecf5}
+.top .tests{font-weight:600;color:#fff}
+.top button{background:#fff;color:var(--teal);border:0;border-radius:10px;padding:10px 18px;min-height:44px;font-weight:600;cursor:pointer}
+main{max-width:980px;margin:0 auto;padding:8px max(4vw,14px) 40px}
+section.step{padding:26px 0;border-bottom:1px solid var(--line)}
+section.step:last-of-type{border-bottom:0}
+.step h2{margin:0 0 4px;font-size:24px;line-height:1.2;color:var(--teal2)}
+.step>p.lead{margin:0 0 14px;color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:9px 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--teal2)}
+.btn.primary{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn.small{min-height:36px;padding:5px 11px;font-size:14px;font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #2aa3d8;outline-offset:2px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:22px;display:grid;gap:12px;justify-items:start;background:var(--soft)}
+.drop.over{border-color:var(--teal2);background:var(--donebg)}
+.drop .row{display:flex;gap:10px;flex-wrap:wrap}
+.hint{margin:0;color:var(--muted);font-size:14px}
+.status-line{margin:12px 0 0;font-weight:600;min-height:1.6em}
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:12px;margin-top:14px}
+.page{border:1px solid var(--line);border-radius:12px;overflow:hidden;display:grid;background:var(--bg)}
+.page .thumb{display:block;width:100%;aspect-ratio:0.72;object-fit:cover;object-position:top;background:var(--soft);border:0;padding:0;cursor:zoom-in}
+.page .thumb img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.page .meta{padding:9px 10px 10px;display:grid;gap:7px;border-top:1px solid var(--line)}
+.page .nm{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--soft);width:max-content;max-width:100%}
+.chip.ok{background:var(--okbg);color:var(--ok)}.chip.warn{background:var(--warnbg);color:var(--warn)}.chip.bad{background:var(--badbg);color:var(--bad)}.chip.busy{background:var(--donebg);color:var(--done)}
+.page .ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.page select{min-height:40px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:2px 8px;font-size:15px}
+.page .ctl .btn{flex:1}
+.empty-note{padding:14px 16px;border-radius:12px;background:var(--soft);color:var(--muted)}
+.test{border:1px solid var(--line);border-radius:14px;margin:16px 0;overflow:hidden}
+.test-h{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline;justify-content:space-between;padding:14px 16px;background:var(--soft);border-bottom:1px solid var(--line)}
+.test-h h3{margin:0;font-size:20px;line-height:1.2}.test-h h3 small{font-size:14px;color:var(--muted);font-weight:400;margin-left:6px}
+.score{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.score b{font-size:32px;line-height:1;color:var(--teal2);font-variant-numeric:tabular-nums}
+.score .sev{font-weight:700;font-size:17px}
+.score .sev.s0{color:var(--ok)}.score .sev.s1,.score .sev.s2{color:var(--warn)}.score .sev.s3{color:var(--bad)}
+.test-b{padding:14px 16px;display:grid;gap:14px}
+.counts{display:flex;gap:8px;flex-wrap:wrap}
+.cmp{display:grid;gap:6px}.cmp img{width:100%;max-width:560px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.cmp span{font-size:14px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px}
+.cell{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:3px 0 4px;display:grid;justify-items:center;cursor:pointer;min-height:48px}
+.cell span{font-size:12px;color:var(--muted);line-height:1.2}.cell b{font-size:17px;line-height:1.2;font-variant-numeric:tabular-nums}
+.cell.st-check{border-color:var(--warn);background:var(--warnbg)}.cell.st-double,.cell.st-none,.cell.st-empty{border-color:var(--bad);background:var(--badbg)}
+.cell.st-done{border-color:var(--done)}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:15px;cursor:pointer;min-height:44px}
+.switch input{width:20px;height:20px;accent-color:var(--teal)}
+.allgood{padding:12px 14px;border-radius:10px;background:var(--okbg);color:var(--ok);font-weight:600}
+.items{display:grid;gap:12px}
+.item{border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:10px;padding:10px 12px 12px;display:grid;gap:8px;scroll-margin-top:16px}
+.item.st-check{border-left-color:var(--warn)}.item.st-double,.item.st-none,.item.st-empty{border-left-color:var(--bad);border-left-style:dashed}
+.item.st-done{border-left-color:var(--done)}
+.item.flash{box-shadow:0 0 0 3px #2aa3d8}
+.item-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.item-h .no{font-size:18px;font-weight:700;min-width:2.6em}
+.item-h .rev{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 6px}
+.item-h .why{font-size:14px;font-weight:600}
+.st-check .why{color:var(--warn)}.st-double .why,.st-none .why,.st-empty .why{color:var(--bad)}.st-done .why{color:var(--done)}.st-ok .why{color:var(--ok)}
+.item-h .pts{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.strip{position:relative;width:100%;background:#fff;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.strip img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.zone{position:absolute;top:0;bottom:0;border:0;background:transparent;cursor:pointer;padding:0}
+.zone:hover{background:rgba(0,84,122,.08)}
+.zone.sel{outline:3px solid var(--ok);outline-offset:-3px;background:rgba(29,127,70,.06)}
+.st-check .zone.sel{outline-color:var(--warn);background:rgba(185,101,15,.07)}
+.st-double .zone.sel,.st-none .zone.sel{outline-color:var(--bad);outline-style:dashed}
+.st-done .zone.sel{outline-color:var(--done);background:rgba(0,84,122,.08)}
+.opts{display:flex;gap:6px;flex-wrap:wrap}
+.opt{min-height:44px;padding:6px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600;font-size:15px}
+.opt[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+.opt.ok{border-color:var(--ok);color:var(--ok)}
+.save-grid{display:grid;gap:14px}
+.choice{display:grid;gap:8px}
+.choice label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.choice input[type=radio]{width:20px;height:20px;margin-top:3px;accent-color:var(--teal);flex:none}
+.choice small{display:block;color:var(--muted);font-size:14px}
+.fname{display:grid;gap:6px;max-width:520px}
+.fname input{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:16px;background:var(--bg)}
+.plan{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.plan li{display:flex;gap:8px;flex-wrap:wrap;font-size:15px}.plan li b{min-width:4.2em}
+.msg{margin:0;font-weight:600;min-height:1.6em}.msg.err{color:var(--bad)}.msg.good{color:var(--ok)}
+footer{max-width:980px;margin:0 auto;padding:18px max(4vw,14px) 40px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+footer p{margin:0 0 6px}
+dialog{border:0;border-radius:16px;padding:0;max-width:min(760px,94vw);width:100%;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(5,20,28,.55)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;background:var(--teal);color:#fff;position:sticky;top:0}
+.dlg-h h2{margin:0;font-size:20px}.dlg-h button{background:transparent;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:8px;min-height:40px;padding:4px 14px;cursor:pointer}
+.dlg-b{padding:6px 20px 20px;max-height:76vh;overflow:auto}
+.dlg-b h3{margin:18px 0 6px;font-size:17px;color:var(--teal2)}
+.dlg-b ol,.dlg-b ul{margin:0;padding-left:1.3em}.dlg-b li{margin:3px 0}
+.legend{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+#viewImg{width:100%;display:block}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#0b2f40;color:#fff;padding:10px 16px;border-radius:10px;max-width:92vw;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.3);z-index:9}
+.toast[hidden]{display:none}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.app-status{margin:10px 0 0;font-size:14px;color:#cfe7f1;min-height:1.4em}
+.install{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--donebg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:18px 0 0}
+.install[hidden]{display:none}
+.install-text{flex:1 1 220px;display:grid;gap:2px;font-size:15px}
+.install-text span{color:var(--muted);font-size:14px}
+@media (display-mode: standalone){.install{display:none}}
+.saved-tpl{margin:-2px 0 4px 30px;display:grid;gap:6px}
+.saved-line{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:15px}
+.saved-tpl .hint{margin:0}
+#shareBox{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#shareBox[hidden]{display:none}
+@media(max-width:600px){.test-h{padding:12px}.test-b{padding:12px}.item{padding:9px 9px 10px}.opt{padding:6px 9px;font-size:14px}.score b{font-size:28px}}
+@media(prefers-reduced-motion:no-preference){.item.flash{transition:box-shadow .4s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div>
+      <h1>아동 정서검사 엑셀 입력</h1>
+      <p><span class="tests">CDI · SAIC · TAIC</span> 검사지를 올리면 표시한 응답을 읽어 채점 엑셀에 넣습니다. 검사지와 엑셀은 이 기기 안에서만 처리되고, 인공지능을 쓰지 않습니다.</p>
+      <p class="app-status" id="appStatus" aria-live="polite"></p>
+    </div>
+    <button type="button" id="btnHelp">사용법</button>
+  </div>
+</header>
+
+<main>
+  <div class="install" id="installBar" hidden>
+    <div class="install-text"><b>앱으로 설치하기</b><span id="installHint"></span></div>
+    <button id="installBtn" class="btn primary" type="button" hidden>앱 설치</button>
+    <button id="installClose" class="btn small" type="button" aria-label="설치 안내 닫기">닫기</button>
+  </div>
+  <section class="step" id="stepUpload" aria-labelledby="h1">
+    <h2 id="h1">1. 검사지 올리기</h2>
+    <p class="lead">스캔한 PDF나 사진을 올립니다. 여러 장을 한꺼번에 올려도 되고, 순서와 방향은 상관없습니다.</p>
+    <div class="drop" id="drop">
+      <div class="row">
+        <button type="button" class="btn primary" id="btnPick">PDF·사진 고르기</button>
+        <button type="button" class="btn" id="btnCam" hidden>사진 찍기</button>
+        <button type="button" class="btn" id="btnReset" hidden>처음부터</button>
+      </div>
+      <p class="hint">컴퓨터에서는 파일을 이 칸에 끌어다 놓아도 됩니다. 휴대폰의 문서 스캔 기능으로 만든 PDF가 가장 정확합니다.</p>
+      <input type="file" id="filePick" accept="application/pdf,.pdf,image/*" multiple class="visually-hidden" tabindex="-1">
+      <input type="file" id="fileCam" accept="image/*" capture="environment" class="visually-hidden" tabindex="-1">
+    </div>
+    <p class="status-line" id="upStatus" aria-live="polite"></p>
+    <div class="pages" id="pages"></div>
+  </section>
+
+  <section class="step" id="stepReview" aria-labelledby="h2">
+    <h2 id="h2">2. 인식 결과 확인</h2>
+    <p class="lead">문항마다 검사지 원본 조각에 앱이 읽은 칸이 테두리로 표시됩니다. 틀렸으면 실제로 표시한 칸을 누르세요.</p>
+    <div id="review"></div>
+  </section>
+
+  <section class="step" id="stepSave" aria-labelledby="h3">
+    <h2 id="h3">3. 엑셀로 저장</h2>
+    <p class="lead">채점 엑셀의 응답 칸에 점수를 넣습니다. 합계와 심각도는 엑셀 수식이 계산합니다.</p>
+    <div class="save-grid">
+      <div class="choice" role="radiogroup" aria-label="넣을 엑셀">
+        <label><input type="radio" name="tpl" value="builtin" checked><span><b>저장해 둔 채점 양식</b><small>새 수검자일 때. 처음 한 번 채점용 엑셀을 고르면 이 기기에만 보관하고 다음부터 자동으로 씁니다. 예전 응답 칸은 비우고 넣습니다.</small></span></label>
+        <div class="saved-tpl" id="savedTpl"></div>
+        <input type="file" id="fileTpl" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="visually-hidden" tabindex="-1">
+        <label><input type="radio" name="tpl" value="own"><span><b>다른 엑셀 파일에 이어서 넣기</b><small>이미 일부 검사를 입력해 둔 파일일 때. 이번에 올린 검사 칸만 바뀝니다. 이 파일은 보관하지 않습니다.</small></span></label>
+        <div id="ownBox" hidden>
+          <button type="button" class="btn small" id="btnOwn">엑셀 파일 고르기</button>
+          <input type="file" id="fileOwn" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="visually-hidden" tabindex="-1">
+          <p class="hint" id="ownInfo" style="margin-top:6px">아직 고르지 않았습니다.</p>
+        </div>
+      </div>
+      <ul class="plan" id="plan"></ul>
+      <label class="fname">파일 이름<input id="fname" type="text" autocomplete="off" spellcheck="false"></label>
+      <div><button type="button" class="btn primary" id="btnSave">엑셀 파일 저장</button></div>
+      <p class="msg" id="saveMsg" aria-live="polite"></p>
+      <div id="shareBox" hidden><button type="button" class="btn primary" id="btnShare">파일에 저장·공유</button><span class="hint">iPhone·iPad: 누른 뒤 '파일에 저장'을 고릅니다.</span></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>채점 규칙: SAIC·TAIC는 왼쪽 보기부터 1·2·3점, CDI는 0·1·2점입니다. CDI에서 번호에 밑줄이 있는 13문항(2·5·7·8·10·11·13·15·16·18·21·24·25번)은 보기가 거꾸로 인쇄되어 있어 왼쪽부터 2·1·0점으로 자동 계산합니다.</p>
+  <p>심각도는 보내 주신 엑셀 수식과 같은 기준입니다(CDI 22·26·29점, SAIC 39·43·47점, TAIC 41·45·49점부터 경도·중등도·고도).</p>
+  <p>버전 2026.11.29 09:47 · 오픈소스: PDF.js(Apache-2.0), JSZip(MIT)</p>
+</footer>
+
+<dialog id="dlgHelp" aria-labelledby="helpTitle">
+  <div class="dlg-h"><h2 id="helpTitle">사용법</h2><button type="button" data-close>닫기</button></div>
+  <div class="dlg-b">
+    <h3>1. 검사지 올리기</h3>
+    <ol>
+      <li><b>PDF·사진 고르기</b>를 누르고 스캔한 PDF나 사진을 고릅니다. 휴대폰에서는 <b>사진 찍기</b>로 바로 찍을 수 있습니다.</li>
+      <li>CDI 2쪽, SAIC, TAIC를 한꺼번에 올려도 됩니다. 순서와 방향(거꾸로·옆으로)은 상관없습니다. 어떤 검사지인지는 앱이 알아서 찾습니다.</li>
+      <li>쪽마다 알아본 검사 이름이 나옵니다. 못 알아본 쪽은 <b>종류</b> 목록에서 직접 고르거나 <b>↻ 회전</b>을 누릅니다. 필요 없는 쪽은 '건너뛰기'를 고릅니다.</li>
+      <li><b>잘 읽히게 하는 법:</b> 휴대폰 문서 스캔(구글 드라이브 스캔, 아이폰 메모 스캔 등)이 가장 정확합니다. 사진은 표 테두리가 모두 보이게, 그림자 없이, 위에서 똑바로 찍습니다.</li>
+    </ol>
+    <h3>2. 인식 결과 확인</h3>
+    <ol>
+      <li>문항마다 검사지 원본 조각이 나오고, 앱이 읽은 칸에 테두리가 그려집니다.</li>
+      <li class="legend"><span class="chip ok">초록: 확실</span><span class="chip warn">주황: 확인 필요(흐리거나 다른 칸에도 흔적)</span><span class="chip bad">빨강: 표시 없음·두 칸 표시</span><span class="chip busy">파랑: 직접 확인함</span></li>
+      <li>처음에는 <b>확인이 필요한 문항만</b> 보입니다. '확인 필요한 문항만 보기'를 끄면 모든 문항이 보입니다. 위쪽 번호 칸을 누르면 그 문항으로 갑니다.</li>
+      <li><b>틀렸으면</b> 원본 조각에서 실제로 표시한 칸을 누르거나 아래 점수 단추를 누릅니다. <b>맞으면</b> '맞음'을 누릅니다. 정말 표시가 없으면 '무응답'을 누릅니다.</li>
+      <li>검사지 아래 '검사자 작성란'에 손으로 쓴 총점이 있으면, 앱이 계산한 총점과 나란히 보여 줍니다. 서로 다르면 문항을 다시 살펴보세요.</li>
+    </ol>
+    <h3>3. 엑셀로 저장</h3>
+    <ol>
+      <li><b>저장해 둔 채점 양식</b>은 새 수검자용입니다. 처음 한 번 <b>채점 양식 엑셀 고르기</b>로 채점용 엑셀을 고르면 이 기기에 보관해 두고 다음부터 자동으로 씁니다. 예전 응답이 들어 있던 칸과 이번에 올리지 않은 검사 칸은 비우고 넣습니다.</li>
+      <li><b>다른 엑셀 파일에 이어서 넣기</b>는 이미 다른 검사를 입력해 둔 파일에 이어서 넣을 때 씁니다. 이번에 올린 검사 칸만 바뀌고 나머지는 그대로입니다. 이 파일은 보관하지 않습니다.</li>
+      <li>파일 이름을 정하고 <b>엑셀 파일 저장</b>을 누릅니다. PC·안드로이드는 다운로드 폴더에 저장됩니다. iPhone·iPad는 이어서 나오는 <b>파일에 저장·공유</b>를 누르고 '파일에 저장'을 고릅니다. 확인하지 않은 문항이 남아 있으면 안내가 나오고, 그래도 저장하려면 한 번 더 누릅니다.</li>
+      <li>저장한 파일을 엑셀에서 열면 합계와 심각도가 다시 계산됩니다.</li>
+    </ol>
+    <h3>앱으로 설치하기</h3>
+    <ul>
+      <li><b>PC(크롬·엣지):</b> 주소창 오른쪽의 설치 아이콘을 누르거나 화면 위의 '앱 설치'를 누릅니다. 바탕화면·시작 메뉴에 아이콘이 생깁니다.</li>
+      <li><b>안드로이드(크롬·삼성 인터넷):</b> '앱 설치'를 누르거나 메뉴(⋮) → '홈 화면에 추가'를 고릅니다.</li>
+      <li><b>iPhone·iPad(Safari):</b> 공유 단추(□↑) → '홈 화면에 추가'를 고릅니다.</li>
+    </ul>
+    <h3>알아 두면 좋은 점</h3>
+    <ul>
+      <li><b>무응답 문항</b>은 엑셀에 빈칸으로 들어가고, 엑셀 합계에서는 0점으로 계산됩니다.</li>
+      <li><b>개인정보:</b> 검사지와 엑셀은 기기 밖으로 나가지 않습니다. 이 앱은 다른 인터넷 주소와 통신하지 못하게 막아 두었고, 외부 글꼴·외부 스크립트도 쓰지 않습니다.</li>
+      <li><b>인터넷 없이도 작동:</b> 처음 한 번 열어 화면 위에 '인터넷 없이도 작동합니다'가 보이면, 그다음부터는 비행기 모드에서도 됩니다.</li>
+      <li><b>기기에 남는 것:</b> 고른 채점 양식 엑셀만 이 기기의 앱 저장소에 보관합니다('지우기'로 지울 수 있음). 수검자 응답은 보관하지 않으므로 앱을 닫으면 사라집니다. 다른 기기에서는 채점 양식을 한 번 더 고릅니다.</li>
+      <li><b>새 버전:</b> 앱을 고치면, 인터넷이 되는 곳에서 앱을 열 때 저절로 새 버전으로 바뀝니다.</li>
+      <li><b>처음 몇 번은</b> 저장한 엑셀을 원본 검사지와 한 번씩 대조해 보세요.</li>
+    </ul>
+  </div>
+</dialog>
+
+<dialog id="dlgView" aria-labelledby="viewTitle">
+  <div class="dlg-h"><h2 id="viewTitle">검사지</h2><button type="button" data-close>닫기</button></div>
+  <div class="dlg-b" style="padding:0"><img id="viewImg" alt=""></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/pdfjs/pdf.min.js"></script>
+<script src="omr.js"></script>
+<script src="xlsx.js"></script>
+<script src="pwa.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
